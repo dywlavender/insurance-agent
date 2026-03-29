@@ -5,7 +5,7 @@ from typing import Optional
 from src.data.models import (
     Product, UserProfile, ComparisonResult,
     MedicalInsurance, CriticalIllnessInsurance,
-    AccidentInsurance, LifeInsurance
+    AccidentInsurance, LifeInsurance, CompanyInfo
 )
 
 # === 权重配置 ===
@@ -35,11 +35,12 @@ ACCIDENT_WEIGHTS = {
 }
 
 LIFE_WEIGHTS = {
-    "免责条款": 0.30,
-    "保费性价比": 0.25,
+    "免责条款": 0.25,
+    "保费性价比": 0.20,
     "等待期": 0.15,
     "核保宽松度": 0.15,
-    "身故责任": 0.15,
+    "身故责任": 0.10,
+    "公司实力": 0.15,
 }
 
 
@@ -351,6 +352,9 @@ def score_life(
     else:
         death = 70
     scores["身故责任"] = death
+
+    # --- 公司实力 ---
+    scores["公司实力"] = score_company(company)
 
     suitable = []
     if l.term_type == "定期" and l.exclusion_clause_count <= 3:

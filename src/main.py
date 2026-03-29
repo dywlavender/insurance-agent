@@ -72,10 +72,11 @@ def main():
             response = global_state["messages"][-1].content
             print(f"\n{response}\n")
 
+            # 险种选择使用 A/B/C/D 避免与主菜单选项冲突
             print("请选择您想了解的险种：")
-            print("  [1] 医疗险  [2] 重疾险  [3] 意外险  [4] 寿险")
-            cat_choice = input("请输入选项(默认1): ").strip() or "1"
-            cat_map = {"1": "医疗险", "2": "重疾险", "3": "意外险", "4": "寿险"}
+            print("  [A] 医疗险  [B] 重疾险  [C] 意外险  [D] 寿险")
+            cat_map = {"a": "医疗险", "b": "重疾险", "c": "意外险", "d": "寿险", "A": "医疗险", "B": "重疾险", "C": "意外险", "D": "寿险"}
+            cat_choice = input("请输入选项(默认A): ").strip().lower() or "a"
             global_state["current_category"] = cat_map.get(cat_choice, "医疗险")
             print(f"已选择：{global_state['current_category']}\n")
 
@@ -98,9 +99,9 @@ def main():
 
         elif choice == "4":
             print("\n请选择险种类别：")
-            print("  [1] 医疗险  [2] 重疾险  [3] 意外险  [4] 寿险")
-            cat_choice = input("请输入选项: ").strip()
-            cat_map = {"1": "医疗险", "2": "重疾险", "3": "意外险", "4": "寿险"}
+            print("  [A] 医疗险  [B] 重疾险  [C] 意外险  [D] 寿险")
+            cat_map = {"a": "医疗险", "b": "重疾险", "c": "意外险", "d": "寿险", "A": "医疗险", "B": "重疾险", "C": "意外险", "D": "寿险"}
+            cat_choice = input("请输入选项: ").strip().lower()
             if cat_choice in cat_map:
                 global_state["current_category"] = cat_map[cat_choice]
                 global_state["recommended_products"] = None

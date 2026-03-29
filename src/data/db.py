@@ -5,7 +5,7 @@ from typing import Optional
 
 from src.data.models import (
     Product, MedicalInsurance, CriticalIllnessInsurance,
-    AccidentInsurance, LifeInsurance
+    AccidentInsurance, LifeInsurance, CompanyInfo
 )
 
 DB_PATH = Path(__file__).parent.parent.parent / "insurance.db"
@@ -30,18 +30,17 @@ def init_db():
 
 def insert_product(product: Product):
     conn = get_connection()
-    if product.category == "医疗险":
-        data = product.medical.model_dump_json()
-    elif product.category == "重疾险":
-        data = product.critical_illness.model_dump_json()
-    elif product.category == "意外险":
-        data = product.accident.model_dump_json()
-    else:
-        data = product.life.model_dump_json()
+    # 序列化完整 Product（包含 company_info）
+    data = product.model_dump()
+    # 序列化时排除 None 的子模型
+    json_data = {
+        k: v for k, v in data.items()
+        if v is not None and k not in ("id", "name", "company", "category", "source_url", "crawled_at", "is_active")
+    }
     conn.execute("""
         INSERT OR REPLACE INTO products (id,name,company,category,data,source_url,crawled_at,is_active)
         VALUES (?,?,?,?,?,?,?,?)
-    """, (product.id, product.name, product.company, product.category, data,
+    """, (product.id, product.name, product.company, product.category, json.dumps(json_data, ensure_ascii=False),
           product.source_url, product.crawled_at, int(product.is_active)))
     conn.commit()
     conn.close()
@@ -65,17 +64,27 @@ def get_product_by_id(product_id: str) -> Optional[Product]:
     return _row_to_product(row, json.loads(row["data"]))
 
 def _row_to_product(row, data: dict) -> Product:
-    p = Product(
-        id=row["id"], name=row["name"], company=row["company"], category=row["category"],
-        source_url=row["source_url"], crawled_at=row["crawled_at"], is_active=bool(row["is_active"])
-    )
+    # data 包含 insurance sub-model 和 company_info
     cat = row["category"]
-    if cat == "医疗险":
-        p.medical = MedicalInsurance(**data)
-    elif cat == "重疾险":
-        p.critical_illness = CriticalIllnessInsurance(**data)
-    elif cat == "意外险":
-        p.accident = AccidentInsurance(**data)
-    elif cat == "寿险":
-        p.life = LifeInsurance(**data)
-    return p
+    kwargs = {
+        "id": row["id"],
+        "name": row["name"],
+        "company": row["company"],
+        "category": row["category"],
+        "source_url": row["source_url"],
+        "crawled_at": row["crawled_at"],
+        "is_active": bool(row["is_active"]),
+    }
+    # 添加 company_info（如果有）
+    if "company_info" in data and data["company_info"]:
+        kwargs["company_info"] = CompanyInfo(**data["company_info"])
+    # 添加对应的险种子模型
+    if cat == "医疗险" and "medical" in data:
+        kwargs["medical"] = MedicalInsurance(**data["medical"])
+    elif cat == "重疾险" and "critical_illness" in data:
+        kwargs["critical_illness"] = CriticalIllnessInsurance(**data["critical_illness"])
+    elif cat == "意外险" and "accident" in data:
+        kwargs["accident"] = AccidentInsurance(**data["accident"])
+    elif cat == "寿险" and "life" in data:
+        kwargs["life"] = LifeInsurance(**data["life"])
+    return Product(**kwargs)
