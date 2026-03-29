@@ -51,7 +51,7 @@ def get_sample_products() -> list[Product]:
         Product(
             id="ant_hao医yb_2024",
             name="好医保长期医疗2024",
-            company="中国人保",
+            company="中国人民健康保险",
             category="医疗险",
             medical=MedicalInsurance(
                 inpatient_coverage=1.0,

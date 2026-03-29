@@ -39,13 +39,39 @@ LIFE_WEIGHTS = {
     "保费性价比": 0.25,
     "等待期": 0.15,
     "核保宽松度": 0.15,
-    "公司实力": 0.15,
+    "身故责任": 0.15,
 }
+
+
+def score_company(company) -> float:
+    """基于公司信息计算实力评分 (0-100)"""
+    if not company:
+        return 75.0
+    score = 0.0
+    # 偿付能力核心率 (满分40)
+    if company.solvency_core_ratio >= 150:
+        score += 40
+    elif company.solvency_core_ratio >= 100:
+        score += 25
+    else:
+        score += 10
+    # 风险评级 (满分30)
+    rating_map = {"AAA": 30, "AA": 25, "A": 20, "B": 15, "C": 10, "D": 0}
+    score += rating_map.get(company.risk_rating, 15)
+    # 理赔速度 (满分30)
+    if company.claim_speed_days <= 1:
+        score += 30
+    elif company.claim_speed_days <= 3:
+        score += 20
+    elif company.claim_speed_days <= 7:
+        score += 10
+    return min(100.0, score)
 
 
 def score_medical(
     m: MedicalInsurance,
-    profile: Optional[UserProfile] = None
+    profile: Optional[UserProfile] = None,
+    company: Optional = None
 ) -> tuple[dict[str, float], list[str], list[str], list[str]]:
     """医疗险打分"""
     scores = {}
@@ -107,11 +133,8 @@ def score_medical(
     if val >= 50:
         pros.append("增值服务全面")
 
-    # --- 公司实力 (固定分) ---
-    scores["公司实力"] = 75.0
-
-    # --- 综合 ---
-    total = sum(scores[k] * MEDICAL_WEIGHTS[k] for k in MEDICAL_WEIGHTS)
+    # --- 公司实力 (动态评分) ---
+    scores["公司实力"] = score_company(company)
 
     # --- 适合人群 ---
     suitable = []
@@ -127,7 +150,8 @@ def score_medical(
 
 def score_critical_illness(
     ci: CriticalIllnessInsurance,
-    profile: Optional[UserProfile] = None
+    profile: Optional[UserProfile] = None,
+    company: Optional = None
 ) -> tuple[dict[str, float], list[str], list[str], list[str]]:
     """重疾险打分"""
     scores = {}
@@ -195,9 +219,7 @@ def score_critical_illness(
     scores["身故责任"] = death
 
     # --- 公司实力 ---
-    scores["公司实力"] = 75.0
-
-    total = sum(scores[k] * CI_WEIGHTS[k] for k in CI_WEIGHTS)
+    scores["公司实力"] = score_company(company)
 
     suitable = []
     if payout >= 80:
@@ -210,7 +232,8 @@ def score_critical_illness(
 
 def score_accident(
     a: AccidentInsurance,
-    profile: Optional[UserProfile] = None
+    profile: Optional[UserProfile] = None,
+    company: Optional = None
 ) -> tuple[dict[str, float], list[str], list[str], list[str]]:
     """意外险打分"""
     scores = {}
@@ -263,9 +286,7 @@ def score_accident(
     elif occ < 50:
         cons.append(f"职业限制严（仅1-{a.occupation_class_max}类）")
 
-    scores["公司实力"] = 75.0
-
-    total = sum(scores[k] * ACCIDENT_WEIGHTS[k] for k in ACCIDENT_WEIGHTS)
+    scores["公司实力"] = score_company(company)
 
     suitable = []
     if a.occupation_class_max >= 5:
@@ -278,7 +299,8 @@ def score_accident(
 
 def score_life(
     l: LifeInsurance,
-    profile: Optional[UserProfile] = None
+    profile: Optional[UserProfile] = None,
+    company: Optional = None
 ) -> tuple[dict[str, float], list[str], list[str], list[str]]:
     """寿险打分"""
     scores = {}
@@ -319,9 +341,16 @@ def score_life(
     if l.disclosure_count <= 3:
         pros.append("健康告知仅3条，核保宽松")
 
-    scores["公司实力"] = 75.0
-
-    total = sum(scores[k] * LIFE_WEIGHTS[k] for k in LIFE_WEIGHTS)
+    # --- 身故责任 (0-100) ---
+    if l.term_type == "终身":
+        death = 90
+        pros.append("终身保障，资产传承")
+    elif l.convertible_to_lifetime:
+        death = 80
+        pros.append("可灵活转换为终身寿险")
+    else:
+        death = 70
+    scores["身故责任"] = death
 
     suitable = []
     if l.term_type == "定期" and l.exclusion_clause_count <= 3:
@@ -343,16 +372,24 @@ def compare_products(
 
     for product in products:
         if product.category == "医疗险" and product.medical:
-            scores, pros, cons, suitable = score_medical(product.medical, profile)
+            scores, pros, cons, suitable = score_medical(
+                product.medical, profile, product.company_info
+            )
             total = sum(scores[k] * MEDICAL_WEIGHTS[k] for k in MEDICAL_WEIGHTS)
         elif product.category == "重疾险" and product.critical_illness:
-            scores, pros, cons, suitable = score_critical_illness(product.critical_illness, profile)
+            scores, pros, cons, suitable = score_critical_illness(
+                product.critical_illness, profile, product.company_info
+            )
             total = sum(scores[k] * CI_WEIGHTS[k] for k in CI_WEIGHTS)
         elif product.category == "意外险" and product.accident:
-            scores, pros, cons, suitable = score_accident(product.accident, profile)
+            scores, pros, cons, suitable = score_accident(
+                product.accident, profile, product.company_info
+            )
             total = sum(scores[k] * ACCIDENT_WEIGHTS[k] for k in ACCIDENT_WEIGHTS)
         elif product.category == "寿险" and product.life:
-            scores, pros, cons, suitable = score_life(product.life, profile)
+            scores, pros, cons, suitable = score_life(
+                product.life, profile, product.company_info
+            )
             total = sum(scores[k] * LIFE_WEIGHTS[k] for k in LIFE_WEIGHTS)
         else:
             continue
